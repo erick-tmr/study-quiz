@@ -3,6 +3,40 @@
 All notable changes to this plugin are documented here. Versions follow
 [semver](https://semver.org/); the version lives in `.claude-plugin/plugin.json`.
 
+## [0.4.0] - 2026-12-03
+
+Restructured to follow Claude Code plugin and Agent Skills conventions.
+
+### Added
+- `bin/study-quiz`: one command on the Bash tool's PATH (Claude Code adds a plugin's
+  `bin/`). Skills call `study-quiz …` and pre-approve it with
+  `allowed-tools: Bash(study-quiz *)`, so there are no permission prompts.
+- `study-quiz doctor [--json]`: deterministic dependency checks (Python, claude, git,
+  gh, gh login). `--fix gh` installs the GitHub CLI without sudo (official release,
+  SHA-256 verified, `~/.local/bin`).
+- `study-quiz serve --detach`: starts the server in the background or reports the
+  running one, replacing the health-check logic the skill used to do.
+- `/study-quiz:group` skill: groups, topics, git/GitHub setup and doctor, split out of
+  `/study-quiz:quiz`.
+- Native plugin options (`userConfig`): `quizzes_root`, `grader_model`, `port`, set
+  with `claude plugin configure`.
+- `engines.claude-code >= 2.1.332`.
+- `study-quiz status` reports the group's repo `visibility`; the quiz skill avoids
+  copying material verbatim into public repos.
+
+### Changed
+- `app/` → `lib/study_quiz/` package (`cli`, `config`, `quizzes`, `pages`, `gitops`,
+  `doctor`, `server`, `web/`); `sq.py` is gone.
+- `/study-quiz:quiz` is generation only. The schema and quality rules moved to
+  `references/quiz-format.md` and the review flow to `references/from-mistakes.md`
+  (progressive disclosure).
+- The `grade` skill is hidden from the `/` menu (`user-invocable: false`); the
+  server still invokes it.
+- Skill descriptions follow the what + `when_to_use` format; the undocumented
+  `version` frontmatter field was removed.
+- `STUDY_QUIZ_GRADER_MODEL` / `STUDY_QUIZ_PORT` replaced by the plugin options; the
+  `workspace` config key replaced by the `quizzes_root` option.
+
 ## [0.3.0] - 2026-11-26
 
 ### Added

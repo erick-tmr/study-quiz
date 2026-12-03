@@ -1,25 +1,15 @@
-#!/usr/bin/env python3
-"""study-quiz local server.
+"""study-quiz local server (`study-quiz serve`).
 
 Serves the interactive quiz page and grades open-ended answers by running
-headless Claude Code (`claude -p`) with the plugin's `grade` skill. Grading uses
-whatever account `claude` is logged into, so no API key is needed.
+headless Claude Code (`claude -p`) with the plugin's `grade` skill, so grading
+uses whatever account `claude` is logged into: no API key.
 
-Standard library only. Binds to 127.0.0.1.
-
-    python3 server.py [--port 8765] [--workspace ~/study-quizzes]
-
-Environment / config (see common.py):
-    STUDY_QUIZ_DIR           quiz workspace (else the active study group, else config
-                             "workspace", else ~/study-quizzes). Without --workspace or
-                             STUDY_QUIZ_DIR the server follows the active group live.
-    STUDY_QUIZ_GRADER_MODEL  model alias for grading (default: sonnet)
-    STUDY_QUIZ_CLAUDE        path to the claude binary (default: claude on PATH)
+Standard library only. Binds to 127.0.0.1. Without a fixed workspace it follows
+the active study group live. STUDY_QUIZ_CLAUDE overrides the claude binary path.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -29,13 +19,12 @@ import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-
-import common
 from urllib.parse import unquote
 
-from common import PLUGIN_ROOT, TEMPLATE
+from . import GRADE_SCHEMA, PLUGIN_ROOT, TEMPLATE
+from . import config, quizzes
 
-SCHEMA = (common.APP_DIR / "grade.schema.json").read_text()
+SCHEMA = GRADE_SCHEMA.read_text()
 QID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_ANSWER = 8000
 GRADE_TIMEOUT = 180
@@ -55,7 +44,7 @@ class Config:
     @property
     def workspace(self) -> Path:
         # Re-resolved per request so `sq.py group use X` takes effect without a restart.
-        return self.fixed_workspace or common.workspace()
+        return self.fixed_workspace or config.workspace()
 
 
 CFG = Config()
@@ -66,20 +55,20 @@ CFG = Config()
 # A quiz is addressed by its key: "<topic>/<slug>" (or a legacy flat "<slug>").
 
 def quiz_dir(key: str) -> Path | None:
-    return common.quiz_dir(CFG.workspace, key)
+    return quizzes.quiz_dir(CFG.workspace, key)
 
 
 def load_quiz(key: str) -> dict | None:
-    return common.load_quiz(CFG.workspace, key)
+    return quizzes.load_quiz(CFG.workspace, key)
 
 
 def list_topics() -> list[dict]:
-    return [{"topic": t, **meta} for t, meta in common.iter_topics(CFG.workspace)]
+    return [{"topic": t, **meta} for t, meta in quizzes.iter_topics(CFG.workspace)]
 
 
 def list_quizzes() -> list[dict]:
     out = []
-    for slug, q in common.iter_quizzes(CFG.workspace):
+    for slug, q in quizzes.iter_quizzes(CFG.workspace):
         qs = q.get("questions", [])
         out.append({
             "slug": slug,
@@ -212,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _group() -> str | None:
-        return None if CFG.fixed_workspace else common.active_group()
+        return None if CFG.fixed_workspace else config.active_group()
 
     # GET ----------------------------------------------------------------------
     def do_GET(self):
@@ -245,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(404, "quiz not found")
             q["slug"] = m.group(1)
             if "/" in m.group(1):
-                q["topic_title"] = common.topic_meta(CFG.workspace, m.group(1).split("/")[0])["title"]
+                q["topic_title"] = quizzes.topic_meta(CFG.workspace, m.group(1).split("/")[0])["title"]
             return self._json(q)
         self._error(404, "not found")
 
@@ -297,33 +286,21 @@ class Handler(BaseHTTPRequestHandler):
         self._error(404, "not found")
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="study-quiz local server")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("STUDY_QUIZ_PORT", "8765")))
-    ap.add_argument("--workspace", default=None, help="default: STUDY_QUIZ_DIR, config, ~/study-quizzes")
-    ap.add_argument("--model", default=os.environ.get("STUDY_QUIZ_GRADER_MODEL", "sonnet"),
-                    help='model alias for grading; "" uses your Claude Code default')
-    args = ap.parse_args()
-
-    fixed = args.workspace or os.environ.get("STUDY_QUIZ_DIR")
-    CFG.fixed_workspace = common.workspace(fixed) if fixed else None
+def make_server(port: int, model: str, workspace: Path | None) -> ThreadingHTTPServer:
+    """Configure and bind (raises OSError if the port is taken)."""
+    CFG.fixed_workspace = workspace
     CFG.workspace.mkdir(parents=True, exist_ok=True)
-    CFG.model = args.model
+    CFG.model = model
     CFG.claude_bin = os.environ.get("STUDY_QUIZ_CLAUDE") or shutil.which("claude")
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
-    try:
-        httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    except OSError as e:
-        raise SystemExit(f"cannot listen on 127.0.0.1:{args.port} ({e}); try --port {args.port + 1}")
+
+def serve_forever(httpd: ThreadingHTTPServer, port: int) -> None:
     print(f"study-quiz serving {CFG.workspace}" + ("" if CFG.fixed_workspace else " (follows the active study group)"))
-    print(f"open http://localhost:{args.port}/")
+    print(f"open http://localhost:{port}/")
     if not CFG.claude_bin:
         print("warning: `claude` not found on PATH; open-ended grading will fail")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
-
-
-if __name__ == "__main__":
-    main()
