@@ -1,6 +1,6 @@
 {
   "name": "study-quiz",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Generate study quizzes (multiple-choice flashcards + open-ended questions) with Claude and get open answers graded by Claude, all through your own Claude Code login. Interactive HTML page served locally.",
   "author": {
     "name": "Erick Takeshi",
@@ -15,5 +15,35 @@
     "flashcards",
     "learning",
     "education"
-  ]
+  ],
+  "engines": {
+    "claude-code": ">=2.1.332"
+  },
+  "userConfig": {
+    "quizzes_root": {
+      "type": "directory",
+      "title": "Quizzes folder",
+      "description": "Where study groups are created (each group is a sub-folder).",
+      "default": "~/study-quizzes"
+    },
+    "grader_model": {
+      "type": "string",
+      "title": "Grader model",
+      "description": "Model alias used to grade open-ended answers (haiku is faster, opus more nuanced).",
+      "default": "sonnet",
+      "options": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ]
+    },
+    "port": {
+      "type": "number",
+      "title": "Server port",
+      "description": "Port of the local quiz server.",
+      "default": 8765,
+      "min": 1024,
+      "max": 65535
+    }
+  }
 }

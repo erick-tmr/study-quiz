@@ -1,7 +1,7 @@
 ---
 name: grade
-description: Grade a student's answer to an open-ended question from a study-quiz quiz, against the question's reference answer and key points and the quiz's source material. Used headless by the study-quiz server; also usable by hand ("grade my answer to q7 of tcp-basics").
-version: 0.2.0
+description: Grades a student's answer to an open-ended question from a study-quiz quiz, against the question's reference answer and key points and the quiz's source material. Used headless by the study-quiz server; also usable by hand ("grade my answer to q7 of tcp-basics").
+user-invocable: false
 ---
 
 # Grade an open-ended study-quiz answer
